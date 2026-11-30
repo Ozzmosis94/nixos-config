@@ -1,6 +1,6 @@
 {
   imports = [
-    # ./zed.nix
+    ./zed.nix
     ./git.nix
     # ./zsh.nix
     ./fish.nix
