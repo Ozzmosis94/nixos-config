@@ -31,27 +31,29 @@
       common = {
         inherit system;
         username = "ozzmosis";
-        hostname = "nixos";
         stateVersion = "25.11";
       };
-      mkHost = hostModules: nixpkgs.lib.nixosSystem {
+      mkHost = hostname: hostModules: nixpkgs.lib.nixosSystem {
         inherit system;
-        specialArgs = common // { inherit inputs; };
+        specialArgs = common // { inherit inputs hostname; };
         modules = [
           ./nixos/configuration.nix
           home-manager.nixosModules.home-manager
-          {
+          ({ config, ... }: {
             home-manager.useGlobalPkgs = false;
             home-manager.useUserPackages = false;
             home-manager.backupFileExtension = "hm-backup";
-            home-manager.extraSpecialArgs = common;
+            home-manager.extraSpecialArgs = common // {
+              inherit hostname;
+              hostFeatures = config.my;
+            };
             home-manager.users.${common.username} = import ./home-manager/home.nix;
-          }
+          })
         ] ++ hostModules;
       };
     in {
       nixosConfigurations = {
-        ${common.hostname} = mkHost [
+        nixos = mkHost "nixos" [
           inputs.disko.nixosModules.disko
           ./hosts/nixos
         ];
