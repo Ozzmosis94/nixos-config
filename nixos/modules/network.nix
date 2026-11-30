@@ -10,8 +10,4 @@
       networkmanager-openvpn
     ];
   };
-  networking.extraHosts = ''
-    192.168.202.10 server.app.ru
-    192.168.202.4 gate.synerget.ru
-  '';
 }
