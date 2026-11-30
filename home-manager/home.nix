@@ -1,34 +1,23 @@
+{ pkgs, lib, username, stateVersion, hostFeatures, ... }:
 {
-  config,
-  pkgs,
-  lib,
-  username,
-  stateVersion,
-  ...
-}:
-{
-  imports = [
-    ./modules
-  ];
+  imports = [ ./modules ];
 
   nixpkgs.config.allowUnfree = true;
 
   home = {
-    username = username;
+    inherit username stateVersion;
     homeDirectory = "/home/${username}";
-    stateVersion = stateVersion;
     packages = with pkgs; [
-      telegram-desktop
       microfetch
       unzip
       zip
-
+    ] ++ lib.optionals hostFeatures.desktop.kde.enable [
+      telegram-desktop
       libreoffice
       hunspell
       hunspellDicts.ru_RU
-
+    ] ++ lib.optionals hostFeatures.programs.electron.enable [
       nodejs
-      # Prefer standalone Corepack and its package-manager shims over Node's bundled Corepack.
       (lib.hiPrio corepack)
     ];
   };
