@@ -1,17 +1,177 @@
 # nixos-config
 
-## Configuration
+Декларативная конфигурация NixOS с Flakes, Home Manager, Disko и Btrfs.
 
-- `nixos`: Disko, GPT, systemd-boot, Btrfs and btrbk.
+## Структура
 
-The Btrfs profile is based on the current AMD machine's hardware configuration.
-For another machine, regenerate hardware settings with
-`nixos-generate-config --no-filesystems` and review the result.
+```text
+flake.nix                     # регистрация хостов и mkHost
+flake.lock                    # зафиксированные версии inputs
+hosts/
+  nixos/
+    default.nix               # функции и пакеты основного ПК
+    hardware-configuration.nix # аппаратная конфигурация
+    disko.nix                 # разметка конкретного диска
+nixos/
+  configuration.nix           # общая точка входа
+  modules/
+    default.nix               # импорт общих и опциональных модулей
+    packages.nix              # общие пакеты и Electron compatibility
+    desktop.nix               # KDE
+    audio.nix                 # PipeWire
+    zed.nix                   # системная установка Zed
+    codex.nix                 # Codex CLI
+    virtualization.nix        # Docker, Podman
+    storage-btrfs.nix          # профиль Btrfs, импортируется хостом
+    bootloader.nix
+    network.nix
+    locale.nix
+    nix.nix
+    user.nix
+home-manager/
+  home.nix                    # общие и условные пользовательские пакеты
+  modules/                    # Git, fish, nh, direnv, Zed, шрифты
+```
 
-## Clean Btrfs installation
+## Как работает конфигурация
 
-**WARNING: formatting erases the entire selected disk. Back up all data first.
-Never use these commands to update an existing installation.**
+`mkHost hostname hostModules` во flake объединяет общие модули, Home Manager и модули конкретного компьютера. Имя хоста передаётся в NixOS и Home Manager. Сейчас общими остаются архитектура x86_64-linux, пользователь ozzmosis, stateVersion 25.11, UEFI/systemd-boot, NetworkManager, fish и локаль. Для машин с другими требованиями измените фабрику или соответствующие модули осознанно.
+
+Опциональные системные модули объявляют собственные опции через `lib.mkEnableOption` и применяют настройки через `lib.mkIf`. Все опции ниже по умолчанию выключены (proxy — null).
+
+| Опция | Что включает |
+| --- | --- |
+| `my.desktop.kde.enable` | Plasma 6, SDDM, печать, пользовательские графические приложения и шрифты |
+| `my.audio.enable` | PipeWire, ALSA, PulseAudio compatibility |
+| `my.programs.zed.enable` | Zed, nixd, nixfmt, package-version-server и настройки редактора |
+| `my.programs.zed.proxy` | Необязательный URL прокси Zed |
+| `my.programs.codex.enable` | Codex CLI из llm-agents |
+| `my.programs.electron.enable` | nix-ld, библиотеки Electron, Node.js и Corepack |
+| `my.virtualization.enable` | Docker, Podman, docker-compose и группа docker |
+
+Home Manager получает значения этих опций из NixOS через hostFeatures. Zed устанавливается системно, а его settings.json генерируется Home Manager. Файл декларативный и доступен только для чтения; изменяйте настройки в модуле. Локальные настройки следует сохранить перед первой активацией.
+
+Текущий хост nixos явно включает все прежние функции. Его рабочие extraHosts, proxy и insecure registry находятся только в hosts/nixos/default.nix.
+
+## Добавление нового хоста: пример laptop
+
+### 1. Создайте каталог и файлы
+
+```sh
+mkdir -p hosts/laptop
+cp hosts/nixos/disko.nix hosts/laptop/disko.nix
+```
+
+Не копируйте аппаратную конфигурацию другого компьютера. Загрузите новый компьютер с NixOS ISO в UEFI, подключите сеть и получите аппаратную конфигурацию командой:
+
+```sh
+nixos-generate-config --show-hardware-config --no-filesystems > hosts/laptop/hardware-configuration.nix
+```
+
+Запускайте из корня репозитория на новом компьютере; при необходимости перенесите полученный файл в рабочую копию репозитория. Проверьте содержимое. В disko.nix замените device на точный whole-disk путь нового компьютера из /dev/disk/by-id/. Никогда не оставляйте идентификатор диска основного ПК.
+
+### 2. Создайте hosts/laptop/default.nix
+
+```nix
+{ pkgs, ... }:
+{
+  imports = [
+    ./hardware-configuration.nix
+    ./disko.nix
+    ../../nixos/modules/storage-btrfs.nix
+  ];
+
+  my = {
+    desktop.kde.enable = true;
+    audio.enable = true;
+    programs.zed.enable = true;
+    programs.electron.enable = true;
+    # Codex и виртуализация по умолчанию выключены.
+  };
+
+  environment.systemPackages = with pkgs; [
+    firefox
+    vlc
+  ];
+}
+```
+
+Для сервера с тем же UEFI/Btrfs-профилем можно оставить только `my.virtualization.enable = true;` и при необходимости `services.openssh.enable = true;`. Не включайте SSH без проверки политики доступа и ключей. Для другой схемы диска или загрузки нужны соответствующие модули.
+
+### 3. Зарегистрируйте хост во flake.nix
+
+В существующий nixosConfigurations добавьте, сохранив nixos:
+
+```nix
+laptop = mkHost "laptop" [
+  inputs.disko.nixosModules.disko
+  ./hosts/laptop
+];
+```
+
+Имя атрибута используется в командах сборки, а аргумент mkHost задаёт hostname. Используйте одинаковые имена.
+
+### 4. Добавьте файлы в Git и проверьте
+
+```sh
+git add flake.nix hosts/laptop/
+nix flake check --no-build
+nix build .#nixosConfigurations.laptop.config.system.build.toplevel --no-link
+```
+
+Git flakes не видят новые неотслеживаемые файлы. Не активируйте конфигурацию laptop на основном ПК. Для чистой установки используйте раздел ниже, заменив nixos на laptop во всех командах и проверив диск.
+
+### 5. Установка и обновление
+
+После разметки и монтирования разделов нового компьютера:
+
+```sh
+sudo nixos-install --flake .#laptop
+```
+
+На уже установленном laptop:
+
+```sh
+cd ~/nixos-config
+git pull
+nh os switch -H laptop
+```
+
+## Где добавлять пакеты
+
+- Для всех компьютеров: environment.systemPackages в nixos/modules/packages.nix.
+- Только для одного компьютера: environment.systemPackages в hosts/<имя>/default.nix.
+- Только при включении функции: список внутри lib.mkIf соответствующего модуля.
+- Для конкретного пользователя: home.packages в Home Manager; из хоста также можно задать home-manager.users.ozzmosis.home.packages.
+
+Пример дополнения существующего host-модуля:
+
+```nix
+environment.systemPackages = with pkgs; [ blender freecad ];
+home-manager.users.ozzmosis.home.packages = with pkgs; [ ripgrep ];
+```
+
+NixOS объединяет списки пакетов разных модулей. Не объявляйте один атрибут дважды в одном наборе: добавляйте элементы в существующий список.
+
+### Создание собственного модуля
+
+Например nixos/modules/tools.nix:
+
+```nix
+{ config, lib, pkgs, ... }:
+{
+  options.my.programs.tools.enable = lib.mkEnableOption "CLI tools";
+  config = lib.mkIf config.my.programs.tools.enable {
+    environment.systemPackages = with pkgs; [ jq ripgrep ];
+  };
+}
+```
+
+Добавьте ./tools.nix в imports файла nixos/modules/default.nix, затем включите my.programs.tools.enable = true; в нужном хосте. Остальные машины не получат эти пакеты.
+
+## Чистая установка Btrfs
+
+**ВНИМАНИЕ: Disko destroy,format,mount уничтожает данные выбранного диска. Сделайте резервную копию и проверьте точный идентификатор диска. Никогда не используйте эту команду для обновления системы.**
 
 Boot a NixOS live ISO in UEFI mode, connect to the internet, then:
 
@@ -22,7 +182,7 @@ lsblk -o NAME,SIZE,MODEL,SERIAL,FSTYPE,MOUNTPOINTS
 ls -l /dev/disk/by-id/
 ```
 
-Edit `hosts/nixos/disko.nix`: replace REPLACE-ME with the exact
+Edit `hosts/nixos/disko.nix`: replace the existing device value with the exact
 whole-disk by-id path (not a partition). Keep this setting in your local
 configuration for future rebuilds. Review hardware-configuration.nix and
 user settings before installation. The disk swap defaults to 8 GiB, with
@@ -52,7 +212,7 @@ sudo nixos-enter --root /mnt -c 'chown -R ozzmosis:users /home/ozzmosis/nixos-co
 
 After reboot, use `nh os switch` from the installed system.
 
-## Maintenance
+## Обслуживание
 
 Btrfs: EFI 2 GiB, root/home/nix/var/log/snapshots/swap subvolumes,
 zstd:3, monthly scrub, weekly TRIM. Btrbk makes hourly read-only snapshots
