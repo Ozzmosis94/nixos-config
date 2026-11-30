@@ -14,6 +14,8 @@
     element-desktop
     docker-compose
     zed-editor
+    nixd
+    nixfmt
   ];
 
   # Support npm-distributed Electron and other prebuilt Linux binaries.
