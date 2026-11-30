@@ -23,6 +23,12 @@
     element-desktop
   ];
 
+  systemd.services.nix-daemon.environment = {
+    http_proxy = "socks5h://192.168.1.239:10808";
+    https_proxy = "socks5h://192.168.1.239:10808";
+    all_proxy = "socks5h://192.168.1.239:10808";
+  };
+
   networking.extraHosts = ''
     192.168.202.10 server.app.ru
     192.168.202.4 gate.synerget.ru
