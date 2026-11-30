@@ -11,14 +11,12 @@
     audio.enable = true;
     virtualization.enable = true;
     programs = {
-      zed = {
-        enable = true;
-        proxy = "socks5h://localhost:1080";
-      };
       codex.enable = true;
       electron.enable = true;
     };
   };
+
+  home-manager.users.ozzmosis.my.programs.zed.enable = true;
 
   environment.systemPackages = with pkgs; [
     firefox
