@@ -1,14 +1,16 @@
-{ pkgs, ... }:
+{ pkgs, lib, hostFeatures, ... }:
 {
-  # Zed and its language servers are installed by the NixOS module.
-  xdg.configFile."zed/settings.json".source = (pkgs.formats.json { }).generate "zed-settings.json" {
-    proxy = "socks5h://localhost:1080";
-    lsp.eslint.settings.experimental.useFlatConfig = false;
-
-    languages.Nix = {
-      language_servers = [ "nixd" "!nil" ];
-      format_on_save = "on";
-      formatter.external.command = "nixfmt";
-    };
+  config = lib.mkIf hostFeatures.programs.zed.enable {
+    xdg.configFile."zed/settings.json".source =
+      (pkgs.formats.json { }).generate "zed-settings.json" ({
+        lsp.eslint.settings.experimental.useFlatConfig = false;
+        languages.Nix = {
+          language_servers = [ "nixd" "!nil" ];
+          format_on_save = "on";
+          formatter.external.command = "nixfmt";
+        };
+      } // lib.optionalAttrs (hostFeatures.programs.zed.proxy != null) {
+        proxy = hostFeatures.programs.zed.proxy;
+      });
   };
 }
