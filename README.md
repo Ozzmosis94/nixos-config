@@ -19,7 +19,6 @@ nixos/
     packages.nix              # общие пакеты и Electron compatibility
     desktop.nix               # KDE
     audio.nix                 # PipeWire
-    zed.nix                   # системная установка Zed
     codex.nix                 # Codex CLI
     virtualization.nix        # Docker, Podman
     storage-btrfs.nix          # профиль Btrfs, импортируется хостом
@@ -37,21 +36,20 @@ home-manager/
 
 `mkHost hostname hostModules` во flake объединяет общие модули, Home Manager и модули конкретного компьютера. Имя хоста передаётся в NixOS и Home Manager. Сейчас общими остаются архитектура x86_64-linux, пользователь ozzmosis, stateVersion 25.11, UEFI/systemd-boot, NetworkManager, fish и локаль. Для машин с другими требованиями измените фабрику или соответствующие модули осознанно.
 
-Опциональные системные модули объявляют собственные опции через `lib.mkEnableOption` и применяют настройки через `lib.mkIf`. Все опции ниже по умолчанию выключены (proxy — null).
+Опциональные системные модули объявляют собственные опции через `lib.mkEnableOption` и применяют настройки через `lib.mkIf`. Все опции ниже по умолчанию выключены. Опция Zed объявлена в Home Manager, остальные — в NixOS.
 
 | Опция | Что включает |
 | --- | --- |
 | `my.desktop.kde.enable` | Plasma 6, SDDM, печать, пользовательские графические приложения и шрифты |
 | `my.audio.enable` | PipeWire, ALSA, PulseAudio compatibility |
-| `my.programs.zed.enable` | Zed, nixd, nixfmt, package-version-server и настройки редактора |
-| `my.programs.zed.proxy` | Необязательный URL прокси Zed |
+| `home-manager.users.ozzmosis.my.programs.zed.enable` | Zed, nixd, nixfmt, package-version-server в профиле пользователя |
 | `my.programs.codex.enable` | Codex CLI из llm-agents |
 | `my.programs.electron.enable` | nix-ld, библиотеки Electron, Node.js и Corepack |
 | `my.virtualization.enable` | Docker, Podman, docker-compose и группа docker |
 
-Home Manager получает значения этих опций из NixOS через hostFeatures. Zed устанавливается системно, а его settings.json генерируется Home Manager. Файл декларативный и доступен только для чтения; изменяйте настройки в модуле. Локальные настройки следует сохранить перед первой активацией.
+Home Manager получает системные опции из NixOS через hostFeatures. Zed устанавливается через home.packages в home-manager/modules/zed.nix. Настройки редактора не управляются декларативно: settings.json можно редактировать в интерфейсе Zed. При переходе со старого декларативного файла сохраните его содержимое до активации, затем восстановите как обычный файл при необходимости.
 
-Текущий хост nixos явно включает все прежние функции. Его рабочие extraHosts, proxy и insecure registry находятся только в hosts/nixos/default.nix.
+Текущий хост nixos явно включает все прежние функции. Его рабочие extraHosts и insecure registry находятся только в hosts/nixos/default.nix.
 
 ## Добавление нового хоста: пример laptop
 
@@ -84,10 +82,11 @@ nixos-generate-config --show-hardware-config --no-filesystems > hosts/laptop/har
   my = {
     desktop.kde.enable = true;
     audio.enable = true;
-    programs.zed.enable = true;
     programs.electron.enable = true;
     # Codex и виртуализация по умолчанию выключены.
   };
+
+  home-manager.users.ozzmosis.my.programs.zed.enable = true;
 
   environment.systemPackages = with pkgs; [
     firefox
