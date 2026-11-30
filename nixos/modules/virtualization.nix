@@ -1,9 +1,11 @@
+{ config, lib, pkgs, username, ... }:
 {
-  virtualisation.docker = {
-    enable = true;
-    daemon.settings = {
-      insecure-registries = [ "192.168.202.252:5012" ];
-    };
+  options.my.virtualization.enable = lib.mkEnableOption "Docker and Podman";
+
+  config = lib.mkIf config.my.virtualization.enable {
+    virtualisation.docker.enable = true;
+    virtualisation.podman.enable = true;
+    environment.systemPackages = [ pkgs.docker-compose ];
+    users.users.${username}.extraGroups = [ "docker" ];
   };
-  virtualisation.podman.enable = true;
 }
