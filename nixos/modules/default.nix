@@ -10,5 +10,6 @@
     ./packages.nix
     ./user.nix
     ./virtualization.nix
+    ./zed.nix
   ];
 }
