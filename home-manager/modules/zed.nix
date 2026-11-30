@@ -1,43 +1,14 @@
 { pkgs, ... }:
 {
-  programs.zed-editor = {
-    enable = true;
-    extensions = [
-      "nix"
-      "vue"
-      "scss"
-      "oxc"
-      "vue-snippets"
-      "javascript-snippets"
-      "typescript-snippets"
-    ];
-    extraPackages = with pkgs; [
-      nixd
-      nixfmt
-      package-version-server
-    ];
-    userSettings = {
-      proxy = "socks5h://localhost:1080";
-      lsp = {
-        eslint = {
-          settings = {
-            experimental = {
-              useFlatConfig = false;
-            };
-          };
-        };
-      };
+  # Zed and its language servers are installed by the NixOS module.
+  xdg.configFile."zed/settings.json".source = (pkgs.formats.json { }).generate "zed-settings.json" {
+    proxy = "socks5h://localhost:1080";
+    lsp.eslint.settings.experimental.useFlatConfig = false;
 
-      languages = {
-        Nix = {
-          language_servers = [ "nixd" ];
-          formatter = {
-            external = {
-              command = "nixfmt";
-            };
-          };
-        };
-      };
+    languages.Nix = {
+      language_servers = [ "nixd" "!nil" ];
+      format_on_save = "on";
+      formatter.external.command = "nixfmt";
     };
   };
 }
