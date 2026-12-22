@@ -16,7 +16,10 @@
     };
   };
 
-  home-manager.users.ozzmosis.my.programs.zed.enable = true;
+  home-manager.users.ozzmosis.my.programs = {
+    zed.enable = true;
+    vpnTotp.enable = true;
+  };
 
   environment.systemPackages = with pkgs; [
     firefox

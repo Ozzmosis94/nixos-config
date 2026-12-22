@@ -29,20 +29,21 @@ nixos/
     user.nix
 home-manager/
   home.nix                    # общие и условные пользовательские пакеты
-  modules/                    # Git, fish, nh, direnv, Zed, шрифты
+  modules/                    # Git, fish, nh, direnv, Zed, VPN TOTP, шрифты
 ```
 
 ## Как работает конфигурация
 
 `mkHost hostname hostModules` во flake объединяет общие модули, Home Manager и модули конкретного компьютера. Имя хоста передаётся в NixOS и Home Manager. Сейчас общими остаются архитектура x86_64-linux, пользователь ozzmosis, stateVersion 25.11, UEFI/systemd-boot, NetworkManager, fish и локаль. Для машин с другими требованиями измените фабрику или соответствующие модули осознанно.
 
-Опциональные системные модули объявляют собственные опции через `lib.mkEnableOption` и применяют настройки через `lib.mkIf`. Все опции ниже по умолчанию выключены. Опция Zed объявлена в Home Manager, остальные — в NixOS.
+Опциональные системные модули объявляют собственные опции через `lib.mkEnableOption` и применяют настройки через `lib.mkIf`. Все опции ниже по умолчанию выключены. Опции Zed и VPN TOTP объявлены в Home Manager, остальные — в NixOS.
 
 | Опция | Что включает |
 | --- | --- |
 | `my.desktop.kde.enable` | Plasma 6, SDDM, печать, пользовательские графические приложения и шрифты |
 | `my.audio.enable` | PipeWire, ALSA, PulseAudio compatibility |
 | `home-manager.users.ozzmosis.my.programs.zed.enable` | Zed, nixd, nixfmt, package-version-server в профиле пользователя |
+| `home-manager.users.ozzmosis.my.programs.vpnTotp.enable` | Интерактивные команды VPN с TOTP |
 | `my.programs.codex.enable` | Codex CLI из llm-agents |
 | `my.programs.electron.enable` | nix-ld, библиотеки Electron, Node.js и Corepack |
 | `my.virtualization.enable` | Docker, Podman, docker-compose и группа docker |
@@ -50,6 +51,63 @@ home-manager/
 Home Manager получает системные опции из NixOS через hostFeatures. Zed устанавливается через home.packages в home-manager/modules/zed.nix. Настройки редактора не управляются декларативно: settings.json можно редактировать в интерфейсе Zed. При переходе со старого декларативного файла сохраните его содержимое до активации, затем восстановите как обычный файл при необходимости.
 
 Текущий хост nixos явно включает все прежние функции. Его рабочие extraHosts и insecure registry находятся только в hosts/nixos/default.nix.
+
+## VPN с TOTP
+
+Опциональный модуль Home Manager устанавливает команды `vpn-up` и `vpn-down`,
+но не импортирует профиль OpenVPN, не меняет его настройки и не подключает VPN
+автоматически. Он использует существующий профиль NetworkManager с паролем,
+запрашиваемым при каждом подключении. Поддерживается стандартный шестизначный
+TOTP (SHA-1, период 30 секунд).
+
+Если политика организации разрешает локальное хранение TOTP-ключа и такую
+автоматизацию, настройте данные **на компьютере вне репозитория**. Не
+публикуйте UUID, конфигурацию VPN, сертификаты, QR-коды или TOTP-ключ.
+
+1. Найдите UUID уже импортированного профиля командой
+   `nmcli connection show` и запишите его локально (замените
+   `VPN-UUID`):
+
+```sh
+install -d -m 700 ~/.config/vpn-totp
+printf '%s\n' 'VPN-UUID' > ~/.config/vpn-totp/connection
+chmod 600 ~/.config/vpn-totp/connection
+```
+
+2. Если зашифрованного файла с Base32-ключом ещё нет, создайте его в Bash
+   (после установки модуля). Введите разрешённый к использованию ключ в
+   скрытом приглашении и отдельную парольную фразу GPG:
+
+```bash
+bash
+export GPG_TTY=$(tty)
+umask 077
+install -d -m 700 ~/.local/share/vpn
+read -rs -p "TOTP secret: " secret
+echo
+printf '%s\n' "$secret" | gpg --pinentry-mode loopback \
+  --no-symkey-cache --symmetric --cipher-algo AES256 \
+  --output ~/.local/share/vpn/totp.gpg
+unset secret
+exit
+```
+
+Не создавайте файл повторно, если он уже существует. При переопределённых
+XDG-каталогах используйте `$XDG_CONFIG_HOME/vpn-totp/connection`
+и `$XDG_DATA_HOME/vpn/totp.gpg` соответственно.
+
+3. Проверьте подключение из терминала:
+
+```sh
+vpn-up
+vpn-down
+```
+
+При подключении GPG запрашивает парольную фразу, затем из ключа генерируется
+новый код. Временный файл пароля с ограниченными правами создаётся в
+`$XDG_RUNTIME_DIR` и удаляется после попытки подключения. TOTP-ключ
+не сохраняется на диск в расшифрованном виде; автоматические повторы и запуск при загрузке не
+настраиваются.
 
 ## Добавление нового хоста: пример laptop
 
