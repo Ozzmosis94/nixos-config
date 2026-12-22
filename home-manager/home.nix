@@ -1,4 +1,4 @@
-{ pkgs, lib, username, stateVersion, hostFeatures, ... }:
+{ inputs, pkgs, lib, username, stateVersion, hostFeatures, ... }:
 {
   imports = [ ./modules ];
 
@@ -13,6 +13,8 @@
       zip
     ] ++ lib.optionals hostFeatures.desktop.kde.enable [
       telegram-desktop
+      inputs.delta.packages.${pkgs.stdenv.hostPlatform.system}.delta
+      inputs.yandex-browser.packages.${pkgs.stdenv.hostPlatform.system}.yandex-browser-stable
       libreoffice
       hunspell
       hunspellDicts.ru_RU

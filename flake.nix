@@ -4,6 +4,14 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     llm-agents.url = "github:numtide/llm-agents.nix";
+    yandex-browser = {
+      url = "github:miuirussia/yandex-browser.nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    delta = {
+      url = "github:zed-industries/delta-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
 
     home-manager = {
       url = "github:nix-community/home-manager/release-26.11";
@@ -44,7 +52,7 @@
             home-manager.useUserPackages = false;
             home-manager.backupFileExtension = "hm-backup";
             home-manager.extraSpecialArgs = common // {
-              inherit hostname;
+              inherit hostname inputs;
               hostFeatures = config.my;
             };
             home-manager.users.${common.username} = import ./home-manager/home.nix;
